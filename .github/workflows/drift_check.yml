@@ -1,0 +1,77 @@
+# Drift Check — hourly consistency monitor
+# Replays the ledger and detects cross-layer drift
+name: Drift Check
+
+on:
+  schedule:
+    - cron: "0 * * * *"  # every hour
+  workflow_dispatch:      # manual trigger
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Replay ledger
+        run: |
+          python -c "
+import sys; sys.path.insert(0, '.')
+from l2.query.engine import LedgerQueryEngine
+from l2.query.replay import LedgerReplayEngine
+
+engine = LedgerQueryEngine('l2/query/query_ledger.jsonl')
+events = engine.scan()
+print(f'Ledger: {len(events)} events')
+
+replay = LedgerReplayEngine()
+chain = replay.replay_decision_chain(events)
+print(f'Replay: {chain[\"total_events\"]} events in chain')
+"
+
+      - name: Detect drift
+        run: |
+          python -c "
+import sys; sys.path.insert(0, '.')
+from l2.query.engine import LedgerQueryEngine
+from l2.query.diff import DriftDetector
+import json
+
+engine = LedgerQueryEngine('l2/query/query_ledger.jsonl')
+events = engine.scan()
+detector = DriftDetector()
+
+drift = detector.detect_decision_drift(events)
+missing = detector.detect_missing_gate(events)
+skip = detector.detect_layer_skip(events)
+unknown = detector.detect_unknown_decision(events)
+
+report = {
+    'decision_drift': len(drift),
+    'missing_gate': len(missing),
+    'layer_skip': len(skip),
+    'unknown_decisions': len(unknown),
+    'drifted_hashes': list(drift.keys()) if drift else [],
+}
+print(json.dumps(report, indent=2))
+
+if len(drift) > 0:
+    print('❌ Decision drift detected!')
+    for k, v in drift.items():
+        print(f'   {k[:12]}: {v[\"decisions\"]}')
+    exit(1)
+else:
+    print('✅ No decision drift')
+"
+
+      - name: Archive drift report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift-report
+          path: reports/drift_check.json

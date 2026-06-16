@@ -1,0 +1,50 @@
+# Snapshot Verify — ensures every snapshot is replayable and hash-verified
+# Runs on every push to main
+name: Snapshot Verify
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate system snapshot
+        run: |
+          python -c "
+import sys; sys.path.insert(0, '.')
+from trace.collector import trace_manager
+from gen_snapshot import generate
+import os
+path = generate('snapshots/ci_snapshot')
+print(f'Snapshot: {path}')
+"
+
+      - name: Verify snapshot integrity
+        run: |
+          python -c "
+import sys; sys.path.insert(0, '.')
+from snapshot.verify import SnapshotVerifier
+import json
+result = SnapshotVerifier().verify('snapshots/ci_snapshot')
+print(json.dumps(result['checks'], indent=2))
+if not result['pass']:
+    print('❌ Snapshot verification FAILED')
+    exit(1)
+else:
+    print('✅ Snapshot integrity verified')
+"
+
+      - name: Archive snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-snapshot
+          path: snapshots/ci_snapshot/

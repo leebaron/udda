@@ -1,0 +1,3 @@
+{"type": "strategy_update_signal", "strategy_id": "L3/execute", "new_weight": 0.5833, "risk_cap": 0.0, "expected_return": 1.7173}
+{"type": "strategy_update_signal", "strategy_id": "L2/classify", "new_weight": 0.25, "risk_cap": 0.0, "expected_return": 0.736}
+{"type": "strategy_update_signal", "strategy_id": "L1/input", "new_weight": 0.1667, "risk_cap": 0.0, "expected_return": 0.4907}

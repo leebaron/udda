@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""
+l2-cli — Ledger Query CLI entry point
+
+Usage:
+  python l2-cli summary
+  python l2-cli query --decision approved
+  python l2-cli replay --decision approved
+  python l2-cli drift
+"""
+
+import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from l2.cli.main import main
+
+main()

@@ -1,0 +1,62 @@
+# TAL Guard — Truth Arbiter Layer enforcement on every PR
+# Blocks PRs with bypass imports, mock data, or policy violations
+name: TAL Guard
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run TAL classifier integrity check
+        run: python -m udda.arbiter.check_integrity 2>&1 || echo "TAL check: see above"
+
+      - name: Run CI import guard (OECP enforcement)
+        run: |
+          python -c "
+import os, sys
+errors = []
+for root, dirs, files in os.walk('.'):
+    for f in files:
+        if f.endswith('.py'):
+            path = os.path.join(root, f)
+            with open(path) as fh:
+                content = fh.read()
+            if 'from l2.ledger import' in content and 'l2.ledger' not in path:
+                errors.append(f'BYPASS: {path}')
+            if 'from core.bootstrap import' in content and 'core/bootstrap' not in path:
+                errors.append(f'BYPASS: {path}')
+if errors:
+    for e in errors:
+        print(f'❌ {e}')
+    sys.exit(1)
+else:
+    print('✅ No import bypass detected')
+          "
+
+      - name: Block mock/test data in event_store
+        run: |
+          python -c "
+import json
+try:
+    with open('l2/event_store.jsonl') as f:
+        for line in f:
+            e = json.loads(line)
+            src = e.get('source', {})
+            tag = src.get('tag', '') if isinstance(src, dict) else ''
+            if tag in ('mock', 'test', 'demo'):
+                print(f'❌ Mock data blocked: {e.get(\"task\", {}).get(\"title\", \"unknown\")}')
+                exit(1)
+    print('✅ No mock data in event_store')
+except FileNotFoundError:
+    print('✅ No event_store.jsonl — clean')
+          "

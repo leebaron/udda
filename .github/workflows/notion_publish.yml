@@ -1,0 +1,30 @@
+# Notion Publish — one-way snapshot projection to Notion
+# Runs after snapshot_verify succeeds on main
+name: Notion Publish
+
+on:
+  workflow_run:
+    workflows: ["Snapshot Verify"]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Push snapshot to Notion
+        env:
+          NOTION_API_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          NOTION_SNAPSHOT_DB: ${{ secrets.NOTION_SNAPSHOT_DB }}
+          NOTION_LEDGER_DB: ${{ secrets.NOTION_LEDGER_DB }}
+          NOTION_DRIFT_DB: ${{ secrets.NOTION_DRIFT_DB }}
+        run: |
+          python tools/notion_sync_engine.py auto
